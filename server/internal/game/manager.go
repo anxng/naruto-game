@@ -25,7 +25,7 @@ func (gm *GameManager) FindOrCreateRoom() *Room {
 	defer gm.mutex.Unlock()
 
 	// Check if there's a waiting room with space
-	if gm.waitingRoom != nil && len(gm.waitingRoom.Players) < 2 {
+	if gm.waitingRoom != nil && gm.waitingRoom.PlayerCount() < 2 {
 		return gm.waitingRoom
 	}
 
@@ -61,17 +61,33 @@ func (gm *GameManager) RemoveRoom(roomID string) {
 	}
 }
 
+// Stats returns aggregate counts for the health endpoint.
+func (gm *GameManager) Stats() (rooms int, players int) {
+	gm.mutex.RLock()
+	list := make([]*Room, 0, len(gm.rooms))
+	for _, room := range gm.rooms {
+		list = append(list, room)
+	}
+	gm.mutex.RUnlock()
+	for _, room := range list {
+		players += room.PlayerCount()
+	}
+	return len(list), players
+}
+
 func (gm *GameManager) cleanupRoom(room *Room) {
-	// Wait for room to be empty for 30 seconds before cleanup
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 
 	for range ticker.C {
-		room.mutex.RLock()
-		playerCount := len(room.Players)
-		room.mutex.RUnlock()
-
-		if playerCount == 0 {
+		if room.PlayerCount() == 0 {
+			gm.RemoveRoom(room.ID)
+			return
+		}
+		// Drop finished rooms shortly after the end screen so their player
+		// pointers cannot receive broadcasts meant for a later match.
+		if endedAt := room.EndedAt(); !endedAt.IsZero() && time.Since(endedAt) > 15*time.Second {
+			room.ForceClose()
 			gm.RemoveRoom(room.ID)
 			return
 		}

@@ -1,39 +1,66 @@
 package main
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"naruto-shinobi-clash/internal/game"
 	"naruto-shinobi-clash/internal/handlers"
 )
 
-func main() {
-	// Initialize game manager
-	gameManager := game.NewGameManager()
+func withCORS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
-	// Setup WebSocket handler
+func main() {
+	gameManager := game.NewGameManager()
 	wsHandler := handlers.NewWebSocketHandler(gameManager)
 
-	// Setup routes
-	http.HandleFunc("/ws", wsHandler.HandleWebSocket)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws", wsHandler.HandleWebSocket)
 
-	// Serve static files for development
-	http.Handle("/", http.FileServer(http.Dir("../dist/")))
+	health := func(w http.ResponseWriter, r *http.Request) {
+		rooms, players := gameManager.Stats()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "ok",
+			"rooms":   rooms,
+			"players": players,
+		})
+	}
+	mux.HandleFunc("/healthz", health)
+	mux.HandleFunc("/health", health) // legacy alias
 
-	// Enable CORS for development
-	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
-	})
+	// Static frontend (production build). Missing dir is fine: APIs still work.
+	staticDir := os.Getenv("STATIC_DIR")
+	if staticDir == "" {
+		staticDir = "../dist"
+	}
+	mux.Handle("/", http.FileServer(http.Dir(staticDir)))
 
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	log.Printf("Game server starting on port %s", port)
-	log.Fatal(http.ListenAndServe(":"+port, nil))
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           withCORS(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	log.Printf("Game server starting on port %s (static: %s)", port, staticDir)
+	log.Fatal(srv.ListenAndServe())
 }

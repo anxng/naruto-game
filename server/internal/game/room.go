@@ -16,6 +16,8 @@ type Room struct {
 	mutex     sync.RWMutex
 	ticker    *time.Ticker
 	done      chan bool
+	stopOnce  sync.Once
+	endedAt   time.Time
 }
 
 func NewRoom(id string) *Room {
@@ -40,27 +42,38 @@ func (r *Room) AddPlayer(player *models.Player) bool {
 		return false
 	}
 
+	// Reused room (previous match ended or a player disconnected): reset to a
+	// fresh match instead of carrying Started/done/stopOnce state over.
+	if len(r.Players) == 0 && (r.GameState.Started || r.GameState.Ended) {
+		r.GameState = &models.GameState{
+			Players:   make(map[string]*models.PlayerState),
+			Timestamp: time.Now().UnixMilli(),
+		}
+		r.endedAt = time.Time{}
+		r.done = make(chan bool)
+		r.stopOnce = sync.Once{}
+		r.ticker = nil
+	}
+
 	r.Players[player.ID] = player
 
-	// Initialize player state
+	// Initialize player state (facing the opponent)
 	position := models.Position{X: 200, Y: 500}
+	facing := "right"
 	if len(r.Players) == 2 {
 		position.X = 1000
+		facing = "left"
 	}
 
 	r.GameState.Players[player.ID] = &models.PlayerState{
-		ID:        player.ID,
-		Character: nil,
-		Position:  position,
-		Health:    100,
-		MaxHealth: 100,
-		Facing:    "right",
-		State:     "idle",
-		Cooldowns: models.Cooldowns{
-			Basic:   0,
-			Special: 0,
-			Dash:    0,
-		},
+		ID:         player.ID,
+		Character:  nil,
+		Position:   position,
+		Health:     100,
+		MaxHealth:  100,
+		Facing:     facing,
+		State:      "idle",
+		Cooldowns:  models.Cooldowns{},
 		LastAction: time.Now().UnixMilli(),
 	}
 
@@ -79,10 +92,7 @@ func (r *Room) RemovePlayer(playerID string) {
 	delete(r.Players, playerID)
 	delete(r.GameState.Players, playerID)
 
-	if r.ticker != nil {
-		r.ticker.Stop()
-		r.ticker = nil
-	}
+	r.stopLoop()
 
 	r.BroadcastToRoom("player-disconnected", map[string]interface{}{
 		"playerId": playerID,
@@ -92,6 +102,9 @@ func (r *Room) RemovePlayer(playerID string) {
 }
 
 func (r *Room) SetPlayerCharacter(playerID string, character *models.Character) {
+	if character == nil {
+		return
+	}
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 
@@ -100,7 +113,6 @@ func (r *Room) SetPlayerCharacter(playerID string, character *models.Character) 
 		playerState.Health = character.Stats.Health
 		playerState.MaxHealth = character.Stats.Health
 
-		// Check if both players have selected characters
 		if r.canStartGame() {
 			r.startGame()
 		}
@@ -121,27 +133,41 @@ func (r *Room) canStartGame() bool {
 }
 
 func (r *Room) startGame() {
+	if r.GameState.Started {
+		return
+	}
 	r.GameState.Started = true
 	r.GameState.Timestamp = time.Now().UnixMilli()
 
-	r.BroadcastToRoom("game-start", r.GameState)
+	r.BroadcastToRoom("game-start", map[string]interface{}{"state": r.GameState})
 
-	// Start game loop (30 TPS)
-	r.ticker = time.NewTicker(time.Second / 30)
-	go r.gameLoop()
+	ticker := time.NewTicker(time.Second / 30)
+	r.ticker = ticker
+	go r.gameLoop(ticker, r.done)
 
 	log.Printf("Game started in room %s", r.ID)
 }
 
-func (r *Room) gameLoop() {
+func (r *Room) gameLoop(ticker *time.Ticker, done <-chan bool) {
+	defer ticker.Stop()
 	for {
 		select {
-		case <-r.ticker.C:
+		case <-ticker.C:
 			r.updateGame()
-		case <-r.done:
+		case <-done:
 			return
 		}
 	}
+}
+
+// stopLoop signals the game loop to exit exactly once. Callers may hold r.mutex.
+func (r *Room) stopLoop() {
+	r.stopOnce.Do(func() {
+		close(r.done)
+		if r.ticker != nil {
+			r.ticker.Stop()
+		}
+	})
 }
 
 func (r *Room) updateGame() {
@@ -165,16 +191,23 @@ func (r *Room) updateGame() {
 		// Check for death
 		if playerState.Health <= 0 && playerState.State != "dead" {
 			playerState.State = "dead"
-			r.endGame(r.getOpponent(playerState.ID).ID)
+			if opp := r.getOpponent(playerState.ID); opp != nil {
+				r.endGame(opp.ID)
+			} else {
+				r.endGame(playerState.ID)
+			}
 			return
 		}
 	}
 
 	r.GameState.Timestamp = now
-	r.BroadcastToRoom("game-update", r.GameState)
+	r.BroadcastToRoom("game-update", map[string]interface{}{"state": r.GameState})
 }
 
 func (r *Room) HandlePlayerInput(playerID string, input *models.GameInput) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
 	playerState, exists := r.GameState.Players[playerID]
 	if !exists {
 		return
@@ -318,16 +351,15 @@ func (r *Room) getOpponent(playerID string) *models.PlayerState {
 func (r *Room) endGame(winnerID string) {
 	r.GameState.Ended = true
 	r.GameState.Winner = winnerID
+	r.endedAt = time.Now()
 
 	r.BroadcastToRoom("game-end", map[string]interface{}{
 		"winner": winnerID,
 		"reason": "knockout",
+		"state":  r.GameState,
 	})
 
-	if r.ticker != nil {
-		r.ticker.Stop()
-		r.ticker = nil
-	}
+	r.stopLoop()
 
 	log.Printf("Game ended in room %s, winner: %s", r.ID, winnerID)
 }
@@ -345,13 +377,44 @@ func (r *Room) BroadcastToRoom(eventType string, data interface{}) {
 	}
 
 	for _, player := range r.Players {
-		if player.Conn != nil {
-			err := player.Conn.WriteMessage(1, messageBytes)
-			if err != nil {
-				log.Printf("Error sending message to player %s: %v", player.ID, err)
-			}
+		if err := player.Write(messageBytes); err != nil {
+			log.Printf("Error sending message to player %s: %v", player.ID, err)
 		}
 	}
+}
+
+// PlayerCount returns the number of connected players (locked).
+func (r *Room) PlayerCount() int {
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
+	return len(r.Players)
+}
+
+// PlayerIDs returns a copy of the connected player ids (locked).
+func (r *Room) PlayerIDs() []string {
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
+	ids := make([]string, 0, len(r.Players))
+	for id := range r.Players {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// EndedAt returns when the game ended, or the zero time if it has not.
+func (r *Room) EndedAt() time.Time {
+	r.mutex.RLock()
+	defer r.mutex.RUnlock()
+	return r.endedAt
+}
+
+// ForceClose stops the loop and drops all players (used for stale rooms).
+func (r *Room) ForceClose() {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.stopLoop()
+	r.Players = make(map[string]*models.Player)
+	r.GameState.Players = make(map[string]*models.PlayerState)
 }
 
 // Helper functions
