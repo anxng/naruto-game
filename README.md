@@ -50,7 +50,7 @@ Full in-game instructions: **How to Play** on the menu, or press `H` / the “?�
 
 There is no block — spacing, movement and dashing are your defence.
 
-## Roster (15 fighters)
+## Roster (18 fighters)
 
 Stats are canonical on the server (`server/internal/models/roster.go`, mirrored in
 `src/data/characters.ts`); the client only sends a character **id**.
@@ -72,6 +72,9 @@ Stats are canonical on the server (`server/internal/models/roster.go`, mirrored 
 | Shikamaru 🦌 | Zoner | 90 | Shadow Imitation · 13 · 1.0s · 125 | Shadow Dominance · 36 · 10.5s · 115 |
 | Orochimaru 🐍 | Assassin | 95 | Snake Strike · 17 · 1.05s · 75 | Eight Branches · 40 · 11.5s · 100 |
 | Danzo 🌪️ | Strategist | 102 | Wind Vacuum Wave · 18 · 1.15s · 105 | Izanagi · 43 · 12.5s · 85 |
+| Hashirama 🌳 | Bruiser | 115 | Wood Style: Branch Attack · 19 · 1.2s · 65 | Deep Forest Emergence · 40 · 11.5s · 110 |
+| Tsunade 💎 | Bruiser | 110 | Sky Kick · 20 · 1.25s · 55 | Heavenly Foot of Pain · 42 · 12s · 85 |
+| Hiruzen 🐒 | Versatile | 98 | Dragon Flame Jutsu · 16 · 1.05s · 100 | Summoning: Enma · 39 · 11.5s · 105 |
 
 ## Effects & performance
 
