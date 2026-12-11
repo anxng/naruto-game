@@ -26,10 +26,10 @@ func TestLookupCharacterUnknown(t *testing.T) {
 }
 
 func TestRosterSize(t *testing.T) {
-	if got := len(RosterIDs()); got != 15 {
-		t.Fatalf("expected 15 characters, got %d: %v", got, RosterIDs())
+	if got := len(RosterIDs()); got != 18 {
+		t.Fatalf("expected 18 characters, got %d: %v", got, RosterIDs())
 	}
-	for _, id := range []string{"shisui", "guy", "jiraiya", "shikamaru", "orochimaru", "danzo"} {
+	for _, id := range []string{"shisui", "guy", "jiraiya", "shikamaru", "orochimaru", "danzo", "hashirama", "tsunade", "hiruzen"} {
 		if _, ok := LookupCharacter(id); !ok {
 			t.Fatalf("new character %q missing from roster", id)
 		}

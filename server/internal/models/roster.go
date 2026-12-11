@@ -77,6 +77,18 @@ var roster = map[string]*Character{
 		"Root commander hiding a stolen Sharingan. Vacuum winds and Izanagi rewrite his mistakes.", "🌪️",
 		102, 84, 94,
 		ability("Wind Vacuum Wave", 18, 1150, 105), ability("Izanagi", 43, 12500, 85)),
+	"hashirama": char("hashirama", "Hashirama Senju",
+		"God of Shinobi and founder of the Leaf. Wood-release roots crush entire battlefields.", "🌳",
+		115, 78, 92,
+		ability("Wood Style: Branch Attack", 19, 1200, 65), ability("Deep Forest Emergence", 40, 11500, 110)),
+	"tsunade": char("tsunade", "Tsunade",
+		"Legendary Sannin medic whose punch can crater the ground. Slow to anger, fatal to underestimate.", "💎",
+		110, 80, 96,
+		ability("Sky Kick", 20, 1250, 55), ability("Heavenly Foot of Pain", 42, 12000, 85)),
+	"hiruzen": char("hiruzen", "Hiruzen Sarutobi",
+		"Third Hokage who mastered every Leaf technique. Fire-style barrages backed by Enma\u2019s staff.", "🐒",
+		98, 82, 90,
+		ability("Dragon Flame Jutsu", 16, 1050, 100), ability("Summoning: Enma", 39, 11500, 105)),
 }
 
 // LookupCharacter returns a copy of the canonical character for id.
