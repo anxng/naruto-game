@@ -42,7 +42,7 @@ const CharacterSelect: React.FC<CharacterSelectProps> = ({ onCharacterSelect, ti
           <h1 className="text-4xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-500 to-red-600 mb-2">
             {title ?? 'Choose Your Shinobi'}
           </h1>
-          <p className="text-orange-100/85">{subtitle ?? 'Fifteen legends. One arena. Pick the fighter that matches your style.'}</p>
+          <p className="text-orange-100/85">{subtitle ?? 'Eighteen legends. One arena. Pick the fighter that matches your style.'}</p>
         </div>
 
         <div className="flex flex-wrap justify-center gap-2 mb-7">
@@ -93,7 +93,7 @@ const CharacterSelect: React.FC<CharacterSelectProps> = ({ onCharacterSelect, ti
                 </div>
 
                 <div className="px-5 py-4 space-y-2.5">
-                  <StatBar icon={<Heart className="w-3.5 h-3.5 text-red-400" />} label="Health" value={character.stats.health} max={112} color="#4ade80" />
+                  <StatBar icon={<Heart className="w-3.5 h-3.5 text-red-400" />} label="Health" value={character.stats.health} max={115} color="#4ade80" />
                   <StatBar icon={<Zap className="w-3.5 h-3.5 text-sky-400" />} label="Speed" value={character.stats.speed} max={100} color="#38bdf8" />
                   <StatBar icon={<Sword className="w-3.5 h-3.5 text-red-400" />} label="Attack" value={character.stats.attack} max={100} color="#f87171" />
                   <div className="flex items-center gap-1.5 pt-1" title={`Difficulty ${character.difficulty}/5`}>

@@ -10,7 +10,7 @@ export const CHARACTERS: Character[] = [
     id: 'naruto', name: 'Naruto Uzumaki', title: 'The Seventh Hokage', role: 'Balanced',
     description: 'Unpredictable brawler with Nine-Tails chakra. Forgiving range, solid HP pool.',
     avatar: '🍜', difficulty: 1,
-    theme: { primary: '#f97316', secondary: '#1e3a8a', accent: '#facc15', hair: '#fbbf24', hairStyle: 'spiky', skin: '#f1c27d', eyes: '#2563eb', accessory: 'none' },
+    theme: { primary: '#f97316', secondary: '#1e3a8a', accent: '#facc15', hair: '#fbbf24', hairStyle: 'spiky', skin: '#f1c27d', eyes: '#2563eb', accessory: 'none', whiskers: true, stripe: '#111827' },
     stats: { health: 100, speed: 85, attack: 80 },
     abilities: {
       basic: { name: 'Rasengan', damage: 15, cooldown: 1000, range: 50 },
@@ -21,7 +21,7 @@ export const CHARACTERS: Character[] = [
     id: 'sasuke', name: 'Sasuke Uchiha', title: 'Shadow Hokage', role: 'Striker',
     description: 'High-damage precision fighter. Chidori chains punish anyone who stays in range.',
     avatar: '⚡', difficulty: 3,
-    theme: { primary: '#e5e7eb', secondary: '#1f2937', accent: '#38bdf8', hair: '#111827', hairStyle: 'spiky', skin: '#f1c27d', eyes: '#dc2626', accessory: 'katana' },
+    theme: { primary: '#e5e7eb', secondary: '#1f2937', accent: '#38bdf8', hair: '#111827', hairStyle: 'duck', skin: '#f1c27d', eyes: '#dc2626', accessory: 'katana', crest: true, ropeBelt: '#7c3aed' },
     stats: { health: 90, speed: 90, attack: 95 },
     abilities: {
       basic: { name: 'Chidori', damage: 18, cooldown: 1200, range: 60 },
@@ -32,7 +32,7 @@ export const CHARACTERS: Character[] = [
     id: 'itachi', name: 'Itachi Uchiha', title: 'The Phantom', role: 'Assassin',
     description: 'Fragile genjutsu master. Longest basic reach; Tsukuyomi deletes almost half a health bar.',
     avatar: '👁️', difficulty: 4,
-    theme: { primary: '#111827', secondary: '#450a0a', accent: '#ef4444', hair: '#111827', hairStyle: 'long', skin: '#f5d7b5', eyes: '#dc2626', accessory: 'none' },
+    theme: { primary: '#111827', secondary: '#450a0a', accent: '#ef4444', hair: '#111827', hairStyle: 'long', skin: '#f5d7b5', eyes: '#dc2626', accessory: 'none', akatsuki: true, crest: true },
     stats: { health: 85, speed: 95, attack: 90 },
     abilities: {
       basic: { name: 'Kunai Throw', damage: 12, cooldown: 800, range: 120 },
@@ -43,7 +43,7 @@ export const CHARACTERS: Character[] = [
     id: 'kakashi', name: 'Kakashi Hatake', title: 'The Copy Ninja', role: 'Versatile',
     description: 'Calm all-rounder with copied jutsu. Kamui snipes from mid-range.',
     avatar: '🐺', difficulty: 3,
-    theme: { primary: '#065f46', secondary: '#111827', accent: '#38bdf8', hair: '#e5e7eb', hairStyle: 'tall', skin: '#f1c27d', eyes: '#111827', accessory: 'none', faceMask: true },
+    theme: { primary: '#065f46', secondary: '#111827', accent: '#38bdf8', hair: '#e5e7eb', hairStyle: 'tall', skin: '#f1c27d', eyes: '#111827', accessory: 'none', faceMask: true, vest: '#2f5d3a', tiltedHeadband: true },
     stats: { health: 92, speed: 88, attack: 88 },
     abilities: {
       basic: { name: 'Lightning Blade', damage: 16, cooldown: 1100, range: 55 },
@@ -65,7 +65,7 @@ export const CHARACTERS: Character[] = [
     id: 'hinata', name: 'Hinata Hyuga', title: 'Byakugan Princess', role: 'Skirmisher',
     description: 'Fastest basic cycle in the roster. Gentle Fist overwhelms with pressure.',
     avatar: '🪷', difficulty: 2,
-    theme: { primary: '#5b21b6', secondary: '#ede9fe', accent: '#a78bfa', hair: '#312e81', hairStyle: 'long', skin: '#ffe4c4', eyes: '#ddd6fe', accessory: 'none' },
+    theme: { primary: '#5b21b6', secondary: '#ede9fe', accent: '#a78bfa', hair: '#312e81', hairStyle: 'long', skin: '#ffe4c4', eyes: '#ddd6fe', accessory: 'none', byakugan: true },
     stats: { health: 88, speed: 84, attack: 80 },
     abilities: {
       basic: { name: 'Gentle Fist', damage: 13, cooldown: 700, range: 52 },
@@ -76,7 +76,7 @@ export const CHARACTERS: Character[] = [
     id: 'gaara', name: 'Gaara', title: 'Kazekage of the Sand', role: 'Zoner',
     description: 'Slow on foot, controls huge space with sand. Never let him set his range.',
     avatar: '🏜️', difficulty: 3,
-    theme: { primary: '#92400e', secondary: '#451a03', accent: '#f59e0b', hair: '#991b1b', hairStyle: 'short', skin: '#f5d7b5', eyes: '#0d9488', accessory: 'gourd' },
+    theme: { primary: '#92400e', secondary: '#451a03', accent: '#f59e0b', hair: '#991b1b', hairStyle: 'short', skin: '#f5d7b5', eyes: '#0d9488', accessory: 'gourd', foreheadKanji: '愛' },
     stats: { health: 97, speed: 72, attack: 86 },
     abilities: {
       basic: { name: 'Sand Shuriken', damage: 14, cooldown: 1000, range: 135 },
@@ -87,7 +87,7 @@ export const CHARACTERS: Character[] = [
     id: 'obito', name: 'Obito Uchiha', title: 'The Masked Man', role: 'Rushdown',
     description: 'Blinks through attacks with Kamui. Relentless mid-range fireball pressure.',
     avatar: '🌀', difficulty: 4,
-    theme: { primary: '#111827', secondary: '#374151', accent: '#f97316', hair: '#374151', hairStyle: 'short', skin: '#f1c27d', eyes: '#ef4444', accessory: 'mask' },
+    theme: { primary: '#111827', secondary: '#374151', accent: '#f97316', hair: '#374151', hairStyle: 'short', skin: '#f1c27d', eyes: '#ef4444', accessory: 'mask', akatsuki: true },
     stats: { health: 94, speed: 92, attack: 90 },
     abilities: {
       basic: { name: 'Fireball Jutsu', damage: 17, cooldown: 1000, range: 118 },
@@ -98,7 +98,7 @@ export const CHARACTERS: Character[] = [
     id: 'madara', name: 'Madara Uchiha', title: 'Ghost of the Uchiha', role: 'Boss',
     description: 'The final boss. Massive HP, heavy Susanoo slashes, and a meteor for a special.',
     avatar: '🔥', difficulty: 5,
-    theme: { primary: '#7f1d1d', secondary: '#111827', accent: '#fbbf24', hair: '#111827', hairStyle: 'tall', skin: '#f1c27d', eyes: '#a855f7', accessory: 'fan' },
+    theme: { primary: '#7f1d1d', secondary: '#111827', accent: '#fbbf24', hair: '#111827', hairStyle: 'tall', skin: '#f1c27d', eyes: '#a855f7', accessory: 'fan', armor: true },
     stats: { health: 112, speed: 86, attack: 98 },
     abilities: {
       basic: { name: 'Susanoo Blade', damage: 21, cooldown: 1400, range: 72 },
@@ -109,7 +109,7 @@ export const CHARACTERS: Character[] = [
     id: 'shisui', name: 'Shisui Uchiha', title: 'The Teleporter', role: 'Assassin',
     description: 'Body-flicker phantom with the ultimate genjutsu. Fastest feet in the roster — blink in, strike, vanish.',
     avatar: '🌠', difficulty: 4,
-    theme: { primary: '#134e4a', secondary: '#111827', accent: '#2dd4bf', hair: '#111827', hairStyle: 'spiky', skin: '#f1c27d', eyes: '#dc2626', accessory: 'katana' },
+    theme: { primary: '#134e4a', secondary: '#111827', accent: '#2dd4bf', hair: '#111827', hairStyle: 'spiky', skin: '#f1c27d', eyes: '#dc2626', accessory: 'katana', crest: true },
     stats: { health: 88, speed: 97, attack: 90 },
     abilities: {
       basic: { name: 'Body Flicker Slash', damage: 16, cooldown: 900, range: 65 },
@@ -120,7 +120,7 @@ export const CHARACTERS: Character[] = [
     id: 'guy', name: 'Might Guy', title: 'The Noble Green Beast', role: 'Rushdown',
     description: 'Pure taijutsu, zero ninjutsu. Opens the Eight Gates and ends fights by force alone.',
     avatar: '🍃', difficulty: 3,
-    theme: { primary: '#16a34a', secondary: '#052e16', accent: '#fde047', hair: '#111827', hairStyle: 'short', skin: '#e8b88a', eyes: '#111827', accessory: 'none' },
+    theme: { primary: '#16a34a', secondary: '#052e16', accent: '#fde047', hair: '#111827', hairStyle: 'short', skin: '#e8b88a', eyes: '#111827', accessory: 'none', thickBrows: true, stripe: '#052e16' },
     stats: { health: 105, speed: 94, attack: 95 },
     abilities: {
       basic: { name: 'Leaf Hurricane', damage: 18, cooldown: 900, range: 55 },
@@ -142,7 +142,7 @@ export const CHARACTERS: Character[] = [
     id: 'shikamaru', name: 'Shikamaru Nara', title: 'The Lazy Strategist', role: 'Zoner',
     description: 'Fights ten moves ahead. Traps you with shadows from across the arena — approach carefully.',
     avatar: '🦌', difficulty: 2,
-    theme: { primary: '#065f46', secondary: '#111827', accent: '#84cc16', hair: '#111827', hairStyle: 'spiky', skin: '#f1c27d', eyes: '#111827', accessory: 'none' },
+    theme: { primary: '#065f46', secondary: '#111827', accent: '#84cc16', hair: '#111827', hairStyle: 'ponytail', skin: '#f1c27d', eyes: '#111827', accessory: 'none', vest: '#3f6212' },
     stats: { health: 90, speed: 80, attack: 78 },
     abilities: {
       basic: { name: 'Shadow Imitation', damage: 13, cooldown: 1000, range: 125 },
@@ -169,6 +169,39 @@ export const CHARACTERS: Character[] = [
     abilities: {
       basic: { name: 'Wind Vacuum Wave', damage: 18, cooldown: 1150, range: 105 },
       special: { name: 'Izanagi', damage: 43, cooldown: 12500, range: 85 },
+    },
+  },
+  {
+    id: 'hashirama', name: 'Hashirama Senju', title: 'First Hokage', role: 'Bruiser',
+    description: 'God of Shinobi and founder of the Leaf. Wood-release roots crush entire battlefields.',
+    avatar: '🌳', difficulty: 4,
+    theme: { primary: '#3f3f46', secondary: '#991b1b', accent: '#4ade80', hair: '#111827', hairStyle: 'long', skin: '#e8b88a', eyes: '#451a03', accessory: 'none', armor: true },
+    stats: { health: 115, speed: 78, attack: 92 },
+    abilities: {
+      basic: { name: 'Wood Style: Branch Attack', damage: 19, cooldown: 1200, range: 65 },
+      special: { name: 'Deep Forest Emergence', damage: 40, cooldown: 11500, range: 110 },
+    },
+  },
+  {
+    id: 'tsunade', name: 'Tsunade', title: 'Fifth Hokage', role: 'Bruiser',
+    description: 'Legendary Sannin medic whose punch can crater the ground. Slow to anger, fatal to underestimate.',
+    avatar: '💎', difficulty: 3,
+    theme: { primary: '#166534', secondary: '#e7e5e4', accent: '#c084fc', hair: '#fde68a', hairStyle: 'long', skin: '#ffd9b3', eyes: '#92400e', accessory: 'none', seal: true },
+    stats: { health: 110, speed: 80, attack: 96 },
+    abilities: {
+      basic: { name: 'Sky Kick', damage: 20, cooldown: 1250, range: 55 },
+      special: { name: 'Heavenly Foot of Pain', damage: 42, cooldown: 12000, range: 85 },
+    },
+  },
+  {
+    id: 'hiruzen', name: 'Hiruzen Sarutobi', title: 'The Professor', role: 'Versatile',
+    description: 'Third Hokage who mastered every Leaf technique. Fire-style barrages backed by Enma\u2019s staff.',
+    avatar: '🐒', difficulty: 3,
+    theme: { primary: '#991b1b', secondary: '#1f2937', accent: '#fbbf24', hair: '#e5e7eb', hairStyle: 'short', skin: '#e8b88a', eyes: '#451a03', accessory: 'staff', beard: true },
+    stats: { health: 98, speed: 82, attack: 90 },
+    abilities: {
+      basic: { name: 'Dragon Flame Jutsu', damage: 16, cooldown: 1050, range: 100 },
+      special: { name: 'Summoning: Enma', damage: 39, cooldown: 11500, range: 105 },
     },
   },
 ];

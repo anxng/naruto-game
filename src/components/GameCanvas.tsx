@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HelpCircle, Home, RotateCcw, Trophy, X } from 'lucide-react';
 import { CharacterTheme, GameInputData, GameState, Player } from '../types/game';
 import { getCharacter } from '../data/characters';
-import { ParticleSystem, roundRect } from './effects';
+import { ParticleSystem, spawnAbilityFX, roundRect } from './effects';
 import GameHUD from './GameHUD';
 
 const W = 1200;
@@ -99,7 +99,7 @@ function makeBackground(): HTMLCanvasElement {
   return c;
 }
 
-interface Pose { x: number; y: number; runPhase: number; jumpAt: number; }
+interface Pose { x: number; y: number; runPhase: number; jumpAt: number; attackAt: number; dashAt: number; }
 
 function drawFighter(ctx: CanvasRenderingContext2D, p: Player, theme: CharacterTheme, pose: Pose, now: number, isMe: boolean) {
   const dir = p.facing === 'right' ? 1 : -1;
@@ -116,37 +116,63 @@ function drawFighter(ctx: CanvasRenderingContext2D, p: Player, theme: CharacterT
   ctx.beginPath(); ctx.ellipse(feetX, GROUND_Y + 6, 34 - airT * 12, 8 - airT * 3, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  // Aura when the special is ready
+  // Special-ready aura: sleek grounded chakra ring + orbiting orbs at the feet
   if (!dead && p.cooldowns.special <= 0) {
     const pulse = 0.5 + Math.sin(now * 0.006 + pose.x) * 0.5;
     ctx.save();
-    ctx.globalAlpha = 0.16 + pulse * 0.14;
+    ctx.globalAlpha = 0.10 + pulse * 0.05;
+    ctx.fillStyle = theme.accent;
+    ctx.beginPath(); ctx.ellipse(feetX, feetY - 52, 27, 56, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.55 + pulse * 0.35;
     ctx.strokeStyle = theme.accent; ctx.lineWidth = 2.5;
-    ctx.shadowColor = theme.accent; ctx.shadowBlur = 12 + pulse * 8;
-    ctx.beginPath(); ctx.ellipse(feetX, feetY - 66, 46 + pulse * 5, 78 + pulse * 6, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(feetX, GROUND_Y + 5, 43 + pulse * 3, 10.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = theme.accent;
+    for (let i = 0; i < 3; i++) {
+      const a = now * 0.0035 + i * 2.094 + pose.x;
+      ctx.beginPath();
+      ctx.arc(feetX + Math.cos(a) * (43 + pulse * 3), GROUND_Y + 5 + Math.sin(a) * 10.5, 2.6 + pulse * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
+
+  const jumpT = p.state === 'jumping' ? Math.min(1, Math.max(0, (now - pose.jumpAt) / 500)) : -1;
+  const atkPhase = p.state === 'attacking' ? Math.min(1, Math.max(0, (now - pose.attackAt) / 300)) : -1;
+  const breathe = p.state === 'idle' ? Math.sin(now * 0.0024 + pose.x * 0.05) * 1.3 : 0;
 
   ctx.save();
   ctx.translate(feetX, feetY + bob);
   ctx.scale(dir, 1);
+  // Dash: horizontal blur stretch decaying over ~240ms
+  const dashAge = now - pose.dashAt;
+  if (dashAge >= 0 && dashAge < 240) {
+    const s = 1 - dashAge / 240;
+    ctx.scale(1 + s * 0.34, 1 - s * 0.15);
+  }
   ctx.scale(1.28, 1.28);
   if (dead) { ctx.rotate(-1.15); ctx.globalAlpha = 0.85; ctx.translate(0, -8); }
   else if (p.state === 'hurt') ctx.rotate(-0.13);
-  else if (p.state === 'attacking') ctx.rotate(0.09);
+  else if (p.state === 'attacking') {
+    // Wind-up leans back, strike lunges forward, follow-through settles
+    ctx.rotate(atkPhase < 0.35 ? -0.20 * (1 - atkPhase / 0.35) : 0.17);
+  }
+  else if (p.state === 'running') ctx.rotate(0.30); // ~17° forward lean
   const hurtFlash = p.state === 'hurt';
 
   const legSwing = p.state === 'running' ? Math.sin(pose.runPhase) * 9 : 0;
+  const tucked = jumpT >= 0 && jumpT < 0.5; // ascent: knees tucked
+  const trailing = jumpT >= 0.5; // descent: limbs trail behind
+  const trailX = trailing ? -5 : 0;
   // Back leg + shoe
   ctx.fillStyle = theme.secondary;
-  roundRect(ctx, -11 + legSwing * 0.7, -36, 10, 34, 4); ctx.fill();
+  roundRect(ctx, -11 + legSwing * 0.7 + trailX, -36, 10, 34, 4); ctx.fill();
   ctx.fillStyle = '#111827';
-  roundRect(ctx, -12 + legSwing, -5, 15, 6, 3); ctx.fill();
-  // Front leg + shoe
+  roundRect(ctx, -12 + legSwing + trailX, -5, 15, 6, 3); ctx.fill();
+  // Front leg + shoe (raised & bent while ascending)
   ctx.fillStyle = theme.secondary;
-  roundRect(ctx, 2 - legSwing * 0.7, -36, 10, 34, 4); ctx.fill();
+  roundRect(ctx, 2 - legSwing * 0.7 + trailX, -36, 10, tucked ? 25 : 34, 4); ctx.fill();
   ctx.fillStyle = '#111827';
-  roundRect(ctx, 1 - legSwing, -5, 15, 6, 3); ctx.fill();
+  roundRect(ctx, 1 - legSwing + trailX, tucked ? -13 : -5, 15, 6, 3); ctx.fill();
 
   // Back accessory: katana scabbard / gourd / fan
   if (theme.accessory === 'katana') {
@@ -163,55 +189,120 @@ function drawFighter(ctx: CanvasRenderingContext2D, p: Player, theme: CharacterT
     ctx.beginPath(); ctx.moveTo(-10, -52); ctx.lineTo(-26, -82); ctx.stroke();
     ctx.fillStyle = '#b91c1c';
     ctx.beginPath(); ctx.arc(-27, -84, 12, Math.PI * 0.9, Math.PI * 2.05); ctx.closePath(); ctx.fill();
+  } else if (theme.accessory === 'staff') {
+    // Adamantine staff slung on the back, gold-capped ends
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-12, -44); ctx.lineTo(-27, -92); ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.arc(-27, -92, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-12, -44, 3, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Long hair behind the torso
+  // Long hair behind the torso — sways with idle/jump physics
   if (theme.hairStyle === 'long') {
+    const sway = Math.sin(now * 0.005 + pose.x * 0.1) * 1.8 + (jumpT >= 0 && jumpT < 0.5 ? -3 : jumpT >= 0.5 ? 4 : 0);
+    ctx.save();
+    ctx.translate(sway, 0);
     ctx.fillStyle = theme.hair;
     roundRect(ctx, -15, -114, 30, 58, 12); ctx.fill();
+    ctx.restore();
   }
 
-  // Torso / jacket
+  // Torso / jacket (height breathes subtly when idle)
+  const torsoH = 50 + breathe;
   ctx.fillStyle = hurtFlash ? '#f87171' : theme.primary;
-  roundRect(ctx, -17, -86, 34, 50, 9); ctx.fill();
-  ctx.fillStyle = theme.secondary;
-  roundRect(ctx, -17, -44, 34, 9, 4); ctx.fill(); // belt / sash
+  roundRect(ctx, -17, -86, 34, torsoH, 9); ctx.fill();
+  if (theme.stripe) { ctx.fillStyle = theme.stripe; ctx.fillRect(10, -84, 5, torsoH - 4); }
+  if (theme.vest) {
+    ctx.fillStyle = theme.vest;
+    roundRect(ctx, -13, -81, 26, 37, 6); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(-11, -66, 9, 9); ctx.fillRect(2, -66, 9, 9);
+    ctx.fillRect(-11, -52, 9, 7); ctx.fillRect(2, -52, 9, 7);
+  }
+  if (theme.akatsuki) {
+    // Red cloud pattern + fluttering cloak hem
+    ctx.fillStyle = '#dc2626';
+    for (const [cx, cy] of [[-8, -58], [8, -70], [0, -44]] as Array<[number, number]>) {
+      ctx.beginPath(); ctx.arc(cx - 4, cy, 4.2, 0, Math.PI * 2); ctx.arc(cx + 3, cy - 1, 5, 0, Math.PI * 2); ctx.arc(cx + 6, cy + 1, 3.4, 0, Math.PI * 2); ctx.fill();
+    }
+    const flutter = Math.sin(now * 0.01 + pose.x) * 2;
+    ctx.fillStyle = theme.primary;
+    ctx.beginPath();
+    ctx.moveTo(-16, -38);
+    for (let i = 0; i <= 4; i++) ctx.lineTo(-16 + i * 8, -38 + (i % 2 ? 5 + flutter : 1));
+    ctx.lineTo(16, -33); ctx.closePath(); ctx.fill();
+  }
+  if (theme.crest) {
+    // Uchiha crest: white fan over red
+    ctx.save();
+    ctx.beginPath(); ctx.arc(-12, -71, 5.5, Math.PI, Math.PI * 2); ctx.fillStyle = '#f8fafc'; ctx.fill();
+    ctx.beginPath(); ctx.arc(-12, -71, 5.5, 0, Math.PI); ctx.fillStyle = '#dc2626'; ctx.fill();
+    ctx.restore();
+  }
+  if (theme.armor) {
+    // Spiked shoulder armour (Madara)
+    ctx.fillStyle = '#450a0a';
+    for (const sx of [-17, 17]) {
+      ctx.beginPath();
+      ctx.moveTo(sx - 6, -80); ctx.lineTo(sx, -96); ctx.lineTo(sx + 7, -81); ctx.lineTo(sx + 2, -74); ctx.lineTo(sx - 4, -75);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.4; ctx.stroke();
+    }
+  }
+  // Belt / rope belt (Sasuke)
+  ctx.fillStyle = theme.ropeBelt ?? theme.secondary;
+  roundRect(ctx, -17, -44, 34, 9, 4); ctx.fill();
+  if (theme.ropeBelt) {
+    ctx.strokeStyle = theme.ropeBelt; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(6, -40); ctx.lineTo(11, -26); ctx.moveTo(10, -40); ctx.lineTo(17, -28); ctx.stroke();
+  }
   ctx.fillStyle = theme.accent;
   ctx.fillRect(-3, -86, 6, 34); // zip / trim line
-  ctx.globalAlpha *= 1;
 
-  // Back arm
+  // Back arm — counter-swings against the legs while running
   ctx.fillStyle = theme.primary;
-  ctx.save(); ctx.translate(-13, -78); ctx.rotate(p.state === 'running' ? Math.sin(pose.runPhase) * 0.5 : 0.25);
+  ctx.save(); ctx.translate(-13, -78);
+  ctx.rotate(p.state === 'running' ? Math.sin(pose.runPhase) * 0.65 : 0.25 + breathe * 0.05);
   roundRect(ctx, -4, 0, 9, 30, 4); ctx.fill(); ctx.restore();
 
-  // Front arm / weapon hand
+  // Front arm / weapon hand — wind-up, strike, follow-through
   const attacking = p.state === 'attacking';
   ctx.save();
   ctx.translate(13, -76);
   if (attacking) {
-    ctx.rotate(0.15);
+    const ph = atkPhase < 0 ? 0 : atkPhase;
+    const windup = ph < 0.35;
+    const follow = ph >= 0.7;
+    ctx.rotate(windup ? -0.85 * (1 - ph / 0.35) - 0.1 : follow ? 0.55 : 0.12);
     ctx.fillStyle = theme.primary;
-    roundRect(ctx, 0, -5, 30, 10, 5); ctx.fill();
+    roundRect(ctx, 0, -5, windup ? 22 : 30, 10, 5); ctx.fill();
     ctx.fillStyle = theme.skin;
-    ctx.beginPath(); ctx.arc(34, 0, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(windup ? 26 : 34, 0, 6, 0, Math.PI * 2); ctx.fill();
     if (theme.accessory === 'katana') {
       ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
       ctx.shadowColor = theme.accent; ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.moveTo(36, 0); ctx.lineTo(62, -14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(windup ? 28 : 36, 0); ctx.lineTo(windup ? 48 : 62, windup ? -20 : -14); ctx.stroke();
     } else if (theme.accessory === 'fan') {
       ctx.fillStyle = '#b91c1c';
       ctx.beginPath(); ctx.arc(52, -6, 16, -0.4, Math.PI * 0.75); ctx.closePath(); ctx.fill();
+    } else if (theme.accessory === 'staff') {
+      ctx.strokeStyle = '#78350f'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.shadowColor = theme.accent; ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.moveTo(windup ? 26 : 32, windup ? -2 : 2); ctx.lineTo(windup ? 44 : 68, windup ? -16 : 12); ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.arc(windup ? 44 : 68, windup ? -16 : 12, 3.5, 0, Math.PI * 2); ctx.fill();
     } else {
-      // Charged hand: rasengan / chidori style glow
+      // Charged hand: rasengan / chidori style glow (grows through the strike)
+      const gr = windup ? 5.5 : 9;
       ctx.shadowColor = theme.accent; ctx.shadowBlur = 16;
       ctx.fillStyle = theme.accent;
-      ctx.beginPath(); ctx.arc(40, 0, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(40, 0, gr, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(40, 0, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(40, 0, gr * 0.44, 0, Math.PI * 2); ctx.fill();
     }
   } else {
-    ctx.rotate(p.state === 'running' ? -Math.sin(pose.runPhase) * 0.5 : -0.3);
+    ctx.rotate(p.state === 'running' ? -Math.sin(pose.runPhase) * 0.65 : -0.3 + breathe * 0.05);
     ctx.fillStyle = theme.primary;
     roundRect(ctx, -4, 0, 9, 28, 4); ctx.fill();
   }
@@ -234,12 +325,34 @@ function drawFighter(ctx: CanvasRenderingContext2D, p: Player, theme: CharacterT
       ctx.fillStyle = theme.secondary;
       roundRect(ctx, -11, -94, 26, 13, 5); ctx.fill();
     }
-    // Eye (front side)
+    if (theme.beard) {
+      ctx.fillStyle = theme.hair;
+      ctx.beginPath(); ctx.ellipse(2, -87, 10.5, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(2, -85); ctx.lineTo(2, -79.5); ctx.stroke();
+    }
+    // Eye (front side) — Byakugan is pupil-less with veins; Sharingan gets a dark core
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.ellipse(8, -98, 3.6, 4.2, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = theme.eyes;
-    ctx.beginPath(); ctx.arc(9.2, -98, 2.1, 0, Math.PI * 2); ctx.fill();
-    if (theme.eyes === '#dc2626') { ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(9.2, -98, 0.9, 0, Math.PI * 2); ctx.fill(); }
+    if (theme.byakugan) {
+      ctx.strokeStyle = '#a5b4fc'; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.moveTo(5.5, -101); ctx.lineTo(8, -98); ctx.moveTo(10.5, -101); ctx.lineTo(8.5, -98); ctx.stroke();
+    } else {
+      ctx.fillStyle = theme.eyes;
+      ctx.beginPath(); ctx.arc(9.2, -98, 2.1, 0, Math.PI * 2); ctx.fill();
+      if (theme.eyes === '#dc2626') { ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(9.2, -98, 0.9, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (theme.thickBrows) {
+      ctx.save(); ctx.translate(8, -103.5); ctx.rotate(-0.18);
+      ctx.fillStyle = '#111827'; ctx.fillRect(-5.5, -2, 11, 4); ctx.restore();
+    }
+    if (theme.whiskers) {
+      ctx.strokeStyle = 'rgba(60,35,10,0.75)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+      for (const wy of [-94, -91.5]) {
+        ctx.beginPath(); ctx.moveTo(-11, wy); ctx.lineTo(-5, wy + 0.6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(11, wy); ctx.lineTo(6, wy + 0.6); ctx.stroke();
+      }
+    }
   }
 
   // Hair styles
@@ -249,11 +362,36 @@ function drawFighter(ctx: CanvasRenderingContext2D, p: Player, theme: CharacterT
       ctx.save(); ctx.translate(hx, hy); ctx.rotate(hr);
       ctx.beginPath(); ctx.moveTo(-5, 4); ctx.lineTo(0, -13); ctx.lineTo(5, 4); ctx.closePath(); ctx.fill(); ctx.restore();
     }
+  } else if (theme.hairStyle === 'duck') {
+    // Sasuke's duckbutt: tall swept-back spikes + front fringe points
+    for (const [hx, hy, hr] of [[-13, -103, -0.75], [-7, -112, -0.45], [0, -115, -0.1], [8, -112, 0.3]] as Array<[number, number, number]>) {
+      ctx.save(); ctx.translate(hx, hy); ctx.rotate(hr);
+      ctx.beginPath(); ctx.moveTo(-5, 5); ctx.lineTo(-1, -16); ctx.lineTo(6, 4); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    for (const hx of [4, 10, 15]) {
+      ctx.beginPath(); ctx.moveTo(hx - 3, -108); ctx.lineTo(hx + 1, -97); ctx.lineTo(hx + 4, -107); ctx.closePath(); ctx.fill();
+    }
   } else if (theme.hairStyle === 'tall') {
     for (const [hx, hy, hr] of [[-10, -108, -0.35], [-2, -118, 0], [7, -116, 0.3], [14, -108, 0.6]] as Array<[number, number, number]>) {
       ctx.save(); ctx.translate(hx, hy); ctx.rotate(hr);
       ctx.beginPath(); ctx.moveTo(-6, 5); ctx.lineTo(1, -19); ctx.lineTo(7, 5); ctx.closePath(); ctx.fill(); ctx.restore();
     }
+  } else if (theme.hairStyle === 'ponytail') {
+    // Shikamaru: slicked-back cap, backward-leaning tufts, small tied ponytail down the back
+    const ptSway = Math.sin(now * 0.005 + pose.x * 0.1) * 1.6;
+    ctx.beginPath(); ctx.arc(1, -99, 15.5, Math.PI * 1.05, Math.PI * 1.95); ctx.closePath(); ctx.fill();
+    for (const [hx, hy, hr] of [[-12, -104, -0.7], [-7, -110, -0.45], [-1, -112, -0.2]] as Array<[number, number, number]>) {
+      ctx.save(); ctx.translate(hx, hy); ctx.rotate(hr);
+      ctx.beginPath(); ctx.moveTo(-4, 4); ctx.lineTo(-1, -12); ctx.lineTo(5, 4); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(-13 + ptSway, -104);
+    ctx.beginPath();
+    ctx.moveTo(-3, 0); ctx.quadraticCurveTo(-9, 16, -6, 30); ctx.lineTo(-1, 36); ctx.quadraticCurveTo(2, 18, 3, 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fillRect(-5, -1, 8, 3.5);
+    ctx.restore();
+    ctx.beginPath(); ctx.moveTo(11, -106); ctx.lineTo(15, -96); ctx.lineTo(10, -94); ctx.closePath(); ctx.fill();
   } else if (theme.hairStyle === 'short') {
     ctx.beginPath(); ctx.arc(2, -100, 15.5, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
   } else if (theme.hairStyle === 'long') {
@@ -261,14 +399,27 @@ function drawFighter(ctx: CanvasRenderingContext2D, p: Player, theme: CharacterT
     ctx.fillRect(-13, -104, 5, 22); ctx.fillRect(13, -104, 5, 22);
   }
 
-  // Forehead protector
+  // Forehead protector (tilted for Kakashi; kanji plate for Gaara)
   if (theme.accessory !== 'mask') {
+    ctx.save();
+    if (theme.tiltedHeadband) { ctx.translate(1, -105); ctx.rotate(-0.38); ctx.translate(-1, 105); }
     ctx.fillStyle = '#cbd5e1';
     roundRect(ctx, -12, -109, 27, 7, 3); ctx.fill();
-    ctx.fillStyle = '#334155';
-    ctx.beginPath(); ctx.arc(1, -105.5, 2.4, 0, Math.PI * 2); ctx.fill();
+    if (theme.foreheadKanji) {
+      ctx.fillStyle = '#7f1d1d';
+      ctx.font = '800 8px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(theme.foreheadKanji, 1, -105);
+    } else if (theme.seal) {
+      ctx.fillStyle = '#a855f7';
+      ctx.beginPath(); ctx.moveTo(1, -109.5); ctx.lineTo(5.5, -105); ctx.lineTo(1, -100.5); ctx.lineTo(-3.5, -105); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.arc(1, -105.5, 2.4, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = theme.accent;
     ctx.beginPath(); ctx.moveTo(-12, -104); ctx.lineTo(-19, -98); ctx.lineTo(-11, -97); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
   ctx.restore();
 
@@ -303,6 +454,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ gameState, playerId, onGameInpu
   const snapsRef = useRef<Map<string, Snap>>(new Map());
   const posesRef = useRef<Map<string, Pose>>(new Map());
   const shakeRef = useRef(0);
+  const playersRef = useRef<Player[]>([]);
+  const hitstopRef = useRef(0);
   const startedAtRef = useRef<number | null>(null);
   const cloudsRef = useRef<Array<{ x: number; y: number; s: number; v: number }>>([
     { x: 140, y: 74, s: 1, v: 0.008 }, { x: 520, y: 120, s: 0.7, v: 0.012 },
@@ -321,6 +474,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ gameState, playerId, onGameInpu
     stateRef.current = gameState;
     const fx = fxRef.current!;
     const players = Object.values(gameState.players);
+    playersRef.current = players;
     for (const p of players) {
       const prev = snapsRef.current.get(p.id);
       const theme = themeOf(p);
@@ -328,24 +482,39 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ gameState, playerId, onGameInpu
       const frontX = p.position.x + dir * 44;
       const chestY = p.position.y - 72;
       if (prev) {
-        // Teleport-scale jump on X = dash: leave ghost trail
+        // Teleport-scale jump on X = dash: ghost trail + speed streaks + stretch pose
         if (Math.abs(p.position.x - prev.x) > 55) {
           for (let i = 1; i <= 3; i++) fx.ghost(prev.x + (p.position.x - prev.x) * (i / 4), p.position.y, dir, theme.primary, theme.accent);
           fx.dust(p.position.x, p.position.y, dir, 5);
+          fx.streaks(p.position.x, p.position.y - 55, dir, theme.accent, 6);
+          const dpose = posesRef.current.get(p.id);
+          if (dpose) dpose.dashAt = performance.now();
         }
-        // Attack started (cooldown jumped up)
+        if (p.state === 'attacking' && prev.state !== 'attacking') {
+          const apose = posesRef.current.get(p.id);
+          if (apose) apose.attackAt = performance.now();
+        }
+        // Attack started (cooldown jumped up) -> signature jutsu VFX
+        const opp = players.find((o) => o.id !== p.id);
+        const reachOf = (rng: number) => !!opp && Math.abs(opp.position.x - p.position.x) <= rng &&
+          (dir === 1 ? opp.position.x > p.position.x : opp.position.x < p.position.x);
         if (p.cooldowns.basic > prev.basic + 100) {
           const a = p.character.abilities.basic;
-          fx.slash(frontX, chestY, dir, a.range * 0.62, theme.accent);
-          if (a.range > 90) fx.projectile(frontX, chestY, dir, a.range, theme.accent);
-          fx.burst(frontX, chestY, theme.accent, 7, 0.14, 'spark', 2.6);
+          spawnAbilityFX(fx, {
+            characterId: p.character.id, special: false, x: frontX, y: chestY, dir,
+            range: a.range, accent: theme.accent, primary: theme.primary,
+            targetX: reachOf(a.range) ? opp!.position.x : frontX + dir * a.range * 0.7,
+            targetY: opp ? opp.position.y - 72 : chestY, groundY: p.position.y,
+          });
         }
         if (p.cooldowns.special > prev.special + 100) {
           const a = p.character.abilities.special;
-          fx.ring(p.position.x, p.position.y - 8, theme.accent, a.range * 0.8, 460);
-          fx.projectile(frontX, chestY, dir, a.range, theme.accent, true);
-          fx.slash(frontX, chestY, dir, a.range * 0.7, theme.accent, true);
-          fx.burst(frontX, chestY, theme.accent, 18, 0.22, 'spark', 3.4);
+          spawnAbilityFX(fx, {
+            characterId: p.character.id, special: true, x: frontX, y: chestY, dir,
+            range: a.range, accent: theme.accent, primary: theme.primary,
+            targetX: reachOf(a.range) ? opp!.position.x : frontX + dir * a.range * 0.7,
+            targetY: opp ? opp.position.y - 72 : chestY, groundY: p.position.y,
+          });
           fx.floater(p.position.x, p.position.y - 208, a.name + '!', theme.accent, 24);
           shakeRef.current = Math.min(16, shakeRef.current + 8);
         }
@@ -358,6 +527,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ gameState, playerId, onGameInpu
           fx.burst(p.position.x, chestY, color, 6, 0.16, 'shard', 2.6);
           fx.floater(p.position.x, p.position.y - 202, `-${dmg}`, dmg >= 25 ? '#fde047' : '#fecaca', 20 + Math.min(14, dmg * 0.4));
           shakeRef.current = Math.min(14, shakeRef.current + (dmg >= 25 ? 7 : 2.5));
+          if (dmg >= 25) hitstopRef.current = performance.now() + 50;
         }
         if (p.state === 'dead' && prev.state !== 'dead') {
           fx.ring(p.position.x, p.position.y - 10, theme.accent, 150, 700);
@@ -372,7 +542,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ gameState, playerId, onGameInpu
       }
       snapsRef.current.set(p.id, { health: p.health, basic: p.cooldowns.basic, special: p.cooldowns.special, dash: p.cooldowns.dash, x: p.position.x, state: p.state });
       if (!posesRef.current.has(p.id)) {
-        posesRef.current.set(p.id, { x: p.position.x, y: p.position.y, runPhase: 0, jumpAt: 0 });
+        posesRef.current.set(p.id, { x: p.position.x, y: p.position.y, runPhase: 0, jumpAt: 0, attackAt: 0, dashAt: -1000 });
       }
     }
   }, [gameState]);
@@ -429,39 +599,49 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ gameState, playerId, onGameInpu
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(50, now - last); last = now;
-      const st = stateRef.current;
-      fx.update(dt);
+      const frozen = now < hitstopRef.current;
+      const players = playersRef.current;
 
-      // Smoothed display positions (hides 30TPS stepping over the network)
-      const k = 1 - Math.exp(-dt * 0.022);
-      for (const p of Object.values(st.players)) {
-        let pose = posesRef.current.get(p.id);
-        if (!pose) { pose = { x: p.position.x, y: p.position.y, runPhase: 0, jumpAt: 0 }; posesRef.current.set(p.id, pose); }
-        const dx = p.position.x - pose.x;
-        if (Math.abs(dx) > 220) pose.x = p.position.x;
-        else pose.x += dx * k;
-        pose.y += (p.position.y - pose.y) * k;
-        if (p.state === 'running') pose.runPhase += dt * 0.018;
-      }
+      if (!frozen) {
+        fx.update(dt);
 
-      // Ambient embers/leaves + run dust
-      ambienceRef.current += dt;
-      if (ambienceRef.current > 380) { ambienceRef.current = 0; fx.ember(Math.random() * W, GROUND_Y - 6); }
-      for (const p of Object.values(st.players)) {
-        if (p.state === 'running' && Math.random() < 0.16) {
-          fx.dust(p.position.x, p.position.y, (p.facing === 'right' ? 1 : -1) as 1 | -1, 1);
+        // Smoothed display positions (hides 30TPS stepping over the network)
+        const k = 1 - Math.exp(-dt * 0.022);
+        for (const p of players) {
+          let pose = posesRef.current.get(p.id);
+          if (!pose) { pose = { x: p.position.x, y: p.position.y, runPhase: 0, jumpAt: 0, attackAt: 0, dashAt: -1000 }; posesRef.current.set(p.id, pose); }
+          const dx = p.position.x - pose.x;
+          if (Math.abs(dx) > 220) pose.x = p.position.x;
+          else pose.x += dx * k;
+          pose.y += (p.position.y - pose.y) * k;
+          if (p.state === 'running') pose.runPhase += dt * 0.018;
         }
-      }
-      for (const c of cloudsRef.current) { c.x += c.v * dt; if (c.x > W + 160) c.x = -160; }
 
+        // Ambient embers/leaves + run dust
+        ambienceRef.current += dt;
+        if (ambienceRef.current > 380) { ambienceRef.current = 0; fx.ember(Math.random() * W, GROUND_Y - 6); }
+        for (const p of players) {
+          if (p.state === 'running' && Math.random() < 0.16) {
+            fx.dust(p.position.x, p.position.y, (p.facing === 'right' ? 1 : -1) as 1 | -1, 1);
+          }
+        }
+        for (const c of cloudsRef.current) { c.x += c.v * dt; if (c.x > W + 160) c.x = -160; }
+        shakeRef.current *= Math.pow(0.0015, dt / 1000);
+      }
+
+      // --- Full-frame clear in device pixels, then logical transform ---
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#12071f';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      shakeRef.current *= Math.pow(0.0015, dt / 1000);
+
+      // --- World (background + clouds): isolated state, overscan covers shake ---
+      ctx.save();
       if (shakeRef.current > 0.15) {
         ctx.translate((Math.random() - 0.5) * 2 * shakeRef.current, (Math.random() - 0.5) * 2 * shakeRef.current);
       }
-      ctx.drawImage(bgRef.current!, 0, 0, W, H);
-
-      ctx.save();
+      ctx.drawImage(bgRef.current!, -24, -24, W + 48, H + 48);
       ctx.fillStyle = 'rgba(255,255,255,0.13)';
       for (const c of cloudsRef.current) {
         ctx.beginPath();
@@ -471,17 +651,18 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ gameState, playerId, onGameInpu
       }
       ctx.restore();
 
+      // --- Entities + FX: isolated from world state ---
+      ctx.save();
       const pid = playerIdRef.current;
-      for (const p of Object.values(st.players)) {
+      for (const p of players) {
         const pose = posesRef.current.get(p.id);
         if (pose) drawFighter(ctx, p, themeOf(p), pose, now, p.id === pid);
       }
       fx.draw(ctx);
+      ctx.restore();
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-    // playerIdRef keeps the loop stable; updates via effect below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const playerIdRef = useRef(playerId);
